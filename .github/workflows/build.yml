@@ -1,4 +1,4 @@
-name: Build Linux Scanner App
+name: Build DEB Package
 
 on:
   push:
@@ -18,18 +18,56 @@ jobs:
       with:
         python-version: '3.10'
 
-    - name: Install system and Python dependencies
+    - name: Install dependencies
       run: |
         sudo apt-get update
-        sudo apt-get install -y python3-tk
+        sudo apt-get install -y python3-tk dpkg-dev
         pip install pillow pyinstaller
 
-    - name: Build single executable with PyInstaller
+    - name: Build executable
       run: |
         pyinstaller --onefile --windowed --name quick_scan quick_scan.py
 
-    - name: Upload built artifact
+    - name: Create DEB package structure
+      run: |
+        mkdir -p pkg/DEBIAN
+        mkdir -p pkg/usr/local/bin
+        mkdir -p pkg/usr/share/applications
+
+        # Копируем исполняемый файл
+        cp dist/quick_scan pkg/usr/local/bin/quick_scan
+        chmod 755 pkg/usr/local/bin/quick_scan
+
+        # Создаем метаданные пакета (с автоустановкой sane-utils)
+        cat << 'EOF' > pkg/DEBIAN/control
+        Package: quick-scan
+        Version: 1.0.0
+        Section: graphics
+        Priority: optional
+        Architecture: amd64
+        Depends: sane-utils
+        Maintainer: User <user@example.com>
+        Description: Быстрый сканер с автоочисткой
+         Сканирование в PDF и JPEG с короткими именами и удалением файлов при закрытии.
+        EOF
+
+        # Создаем ярлык для меню приложений
+        cat << 'EOF' > pkg/usr/share/applications/quick-scan.desktop
+        [Desktop Entry]
+        Name=Быстрый сканер
+        Comment=Сканирование в PDF и JPEG с очисткой при выходе
+        Exec=/usr/local/bin/quick_scan
+        Icon=scanner
+        Terminal=false
+        Type=Application
+        Categories=Graphics;Scanning;
+        EOF
+
+        # Собираем финальный .deb пакет
+        dpkg-deb --build pkg quick-scan_1.0.0_amd64.deb
+
+    - name: Upload DEB artifact
       uses: actions/upload-artifact@v4
       with:
-        name: quick_scan-linux
-        path: dist/quick_scan
+        name: quick-scan-deb
+        path: quick-scan_1.0.0_amd64.deb
